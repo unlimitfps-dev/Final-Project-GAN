@@ -26,19 +26,210 @@ def custom_gan_step(
         # (W1, b1, W2, b2), using p_data_train * delta_real and
         # p_fake_train * delta_fake to weight the real and fake terms.
         # TODO: Implement those Riemann discriminator gradients and update D.
+        with torch.no_grad():
+            real_yh1 = torch.sigmoid(d_model.w_1h * real_samples + d_model.b_1h)
+            real_yh2 = torch.sigmoid(d_model.w_2h * real_samples + d_model.b_2h)
+            real_u0 = torch.sigmoid(
+                d_model.w_1o * real_yh1 + d_model.w_2o * real_yh2 + d_model.b_o
+            )
+            fake_yh1 = torch.sigmoid(d_model.w_1h * fake_samples + d_model.b_1h)
+            fake_yh2 = torch.sigmoid(d_model.w_2h * fake_samples + d_model.b_2h)
+            fake_u0 = torch.sigmoid(
+                d_model.w_1o * fake_yh1 + d_model.w_2o * fake_yh2 + d_model.b_o
+            )
+
+            grad_real = (
+                -real_u0 * (1.0 - real_u0) / (real_u0 + _EPSILON)
+                * p_data_train * delta_real
+            )
+            grad_fake = (
+                fake_u0 * (1.0 - fake_u0) / (1.0 - fake_u0 + _EPSILON)
+                * p_fake_train * delta_fake
+            )
+
+            grad_w_1o = torch.sum(grad_real * real_yh1) + torch.sum(grad_fake * fake_yh1)
+            grad_w_2o = torch.sum(grad_real * real_yh2) + torch.sum(grad_fake * fake_yh2)
+            grad_b_o = torch.sum(grad_real) + torch.sum(grad_fake)
+            grad_w_1h = (
+                torch.sum(
+                    grad_real * d_model.w_1o * real_yh1 * (1.0 - real_yh1) * real_samples
+                )
+                + torch.sum(
+                    grad_fake * d_model.w_1o * fake_yh1 * (1.0 - fake_yh1) * fake_samples
+                )
+            )
+            grad_b_1h = (
+                torch.sum(grad_real * d_model.w_1o * real_yh1 * (1.0 - real_yh1))
+                + torch.sum(grad_fake * d_model.w_1o * fake_yh1 * (1.0 - fake_yh1))
+            )
+            grad_w_2h = (
+                torch.sum(
+                    grad_real * d_model.w_2o * real_yh2 * (1.0 - real_yh2) * real_samples
+                )
+                + torch.sum(
+                    grad_fake * d_model.w_2o * fake_yh2 * (1.0 - fake_yh2) * fake_samples
+                )
+            )
+            grad_b_2h = (
+                torch.sum(grad_real * d_model.w_2o * real_yh2 * (1.0 - real_yh2))
+                + torch.sum(grad_fake * d_model.w_2o * fake_yh2 * (1.0 - fake_yh2))
+            )
+
+            d_model.w_1h.sub_(learning_rate_d * grad_w_1h)
+            d_model.b_1h.sub_(learning_rate_d * grad_b_1h)
+            d_model.w_2h.sub_(learning_rate_d * grad_w_2h)
+            d_model.b_2h.sub_(learning_rate_d * grad_b_2h)
+            d_model.w_1o.sub_(learning_rate_d * grad_w_1o)
+            d_model.w_2o.sub_(learning_rate_d * grad_w_2o)
+            d_model.b_o.sub_(learning_rate_d * grad_b_o)
 
         # TODO: Report: derive Riemann estimates for G's weight/bias parameters
         # (W1, b1, W2, b2), propagating the generator loss through D and
         # weighting latent samples by p_z_train * delta_z.
         # TODO: Implement those Riemann generator gradients and update G.
+        with torch.no_grad():
+            generated = g_model(z_samples)
+            d_h1 = torch.sigmoid(d_model.w_1h * generated + d_model.b_1h)
+            d_h2 = torch.sigmoid(d_model.w_2h * generated + d_model.b_2h)
+            d_output = torch.sigmoid(
+                d_model.w_1o * d_h1 + d_model.w_2o * d_h2 + d_model.b_o
+            )
+            grad_d_output = (
+                -d_output * (1.0 - d_output) / (d_output + _EPSILON)
+                * p_z_train * delta_z
+            )
+            grad_generated = grad_d_output * (
+                d_model.w_1o * d_h1 * (1.0 - d_h1) * d_model.w_1h
+                + d_model.w_2o * d_h2 * (1.0 - d_h2) * d_model.w_2h
+            )
+
+            g_h1 = torch.sigmoid(g_model.w_1h * z_samples + g_model.b_1h)
+            g_h2 = torch.sigmoid(g_model.w_2h * z_samples + g_model.b_2h)
+            grad_w_1o = torch.sum(grad_generated * g_h1)
+            grad_w_2o = torch.sum(grad_generated * g_h2)
+            grad_b_o = torch.sum(grad_generated)
+            grad_w_1h = torch.sum(
+                grad_generated * g_model.w_1o * g_h1 * (1.0 - g_h1) * z_samples
+            )
+            grad_b_1h = torch.sum(
+                grad_generated * g_model.w_1o * g_h1 * (1.0 - g_h1)
+            )
+            grad_w_2h = torch.sum(
+                grad_generated * g_model.w_2o * g_h2 * (1.0 - g_h2) * z_samples
+            )
+            grad_b_2h = torch.sum(
+                grad_generated * g_model.w_2o * g_h2 * (1.0 - g_h2)
+            )
+
+            g_model.w_1h.sub_(learning_rate_g * grad_w_1h)
+            g_model.b_1h.sub_(learning_rate_g * grad_b_1h)
+            g_model.w_2h.sub_(learning_rate_g * grad_w_2h)
+            g_model.b_2h.sub_(learning_rate_g * grad_b_2h)
+            g_model.w_1o.sub_(learning_rate_g * grad_w_1o)
+            g_model.w_2o.sub_(learning_rate_g * grad_w_2o)
+            g_model.b_o.sub_(learning_rate_g * grad_b_o)
         pass
     elif loss_mode == "monte_carlo":
         # TODO: Report: derive Monte Carlo estimates for D's weight/bias parameters
         # (W1, b1, W2, b2), averaging the real and fake gradients over samples.
         # TODO: Implement those Monte Carlo discriminator gradients and update D.
+        with torch.no_grad():
+            real_h1 = torch.sigmoid(d_model.w_1h * real_samples + d_model.b_1h)
+            real_h2 = torch.sigmoid(d_model.w_2h * real_samples + d_model.b_2h)
+            real_output = torch.sigmoid(
+                d_model.w_1o * real_h1 + d_model.w_2o * real_h2 + d_model.b_o
+            )
+            fake_h1 = torch.sigmoid(d_model.w_1h * fake_samples + d_model.b_1h)
+            fake_h2 = torch.sigmoid(d_model.w_2h * fake_samples + d_model.b_2h)
+            fake_output = torch.sigmoid(
+                d_model.w_1o * fake_h1 + d_model.w_2o * fake_h2 + d_model.b_o
+            )
+
+            grad_real = (
+                -real_output * (1.0 - real_output) / (real_output + _EPSILON)
+            )
+            grad_fake = (
+                fake_output * (1.0 - fake_output) / (1.0 - fake_output + _EPSILON)
+            )
+
+            grad_w_1o = torch.mean(grad_real * real_h1) + torch.mean(grad_fake * fake_h1)
+            grad_w_2o = torch.mean(grad_real * real_h2) + torch.mean(grad_fake * fake_h2)
+            grad_b_o = torch.mean(grad_real) + torch.mean(grad_fake)
+            grad_w_1h = (
+                torch.mean(
+                    grad_real * d_model.w_1o * real_h1 * (1.0 - real_h1) * real_samples
+                )
+                + torch.mean(
+                    grad_fake * d_model.w_1o * fake_h1 * (1.0 - fake_h1) * fake_samples
+                )
+            )
+            grad_b_1h = (
+                torch.mean(grad_real * d_model.w_1o * real_h1 * (1.0 - real_h1))
+                + torch.mean(grad_fake * d_model.w_1o * fake_h1 * (1.0 - fake_h1))
+            )
+            grad_w_2h = (
+                torch.mean(
+                    grad_real * d_model.w_2o * real_h2 * (1.0 - real_h2) * real_samples
+                )
+                + torch.mean(
+                    grad_fake * d_model.w_2o * fake_h2 * (1.0 - fake_h2) * fake_samples
+                )
+            )
+            grad_b_2h = (
+                torch.mean(grad_real * d_model.w_2o * real_h2 * (1.0 - real_h2))
+                + torch.mean(grad_fake * d_model.w_2o * fake_h2 * (1.0 - fake_h2))
+            )
+
+            d_model.w_1h.sub_(learning_rate_d * grad_w_1h)
+            d_model.b_1h.sub_(learning_rate_d * grad_b_1h)
+            d_model.w_2h.sub_(learning_rate_d * grad_w_2h)
+            d_model.b_2h.sub_(learning_rate_d * grad_b_2h)
+            d_model.w_1o.sub_(learning_rate_d * grad_w_1o)
+            d_model.w_2o.sub_(learning_rate_d * grad_w_2o)
+            d_model.b_o.sub_(learning_rate_d * grad_b_o)
 
         # TODO: Report: derive Monte Carlo estimates for G's weight/bias parameters
         # (W1, b1, W2, b2), propagating the averaged generator loss gradient
         # through D using the sampled latent values z_samples.
         # TODO: Implement those Monte Carlo generator gradients and update G.
+        with torch.no_grad():
+            generated = g_model(z_samples)
+            d_h1 = torch.sigmoid(d_model.w_1h * generated + d_model.b_1h)
+            d_h2 = torch.sigmoid(d_model.w_2h * generated + d_model.b_2h)
+            d_output = torch.sigmoid(
+                d_model.w_1o * d_h1 + d_model.w_2o * d_h2 + d_model.b_o
+            )
+            grad_d_output = (
+                -d_output * (1.0 - d_output) / (d_output + _EPSILON)
+            )
+            grad_generated = grad_d_output * (
+                d_model.w_1o * d_h1 * (1.0 - d_h1) * d_model.w_1h
+                + d_model.w_2o * d_h2 * (1.0 - d_h2) * d_model.w_2h
+            )
+
+            g_h1 = torch.sigmoid(g_model.w_1h * z_samples + g_model.b_1h)
+            g_h2 = torch.sigmoid(g_model.w_2h * z_samples + g_model.b_2h)
+            grad_w_1o = torch.mean(grad_generated * g_h1)
+            grad_w_2o = torch.mean(grad_generated * g_h2)
+            grad_b_o = torch.mean(grad_generated)
+            grad_w_1h = torch.mean(
+                grad_generated * g_model.w_1o * g_h1 * (1.0 - g_h1) * z_samples
+            )
+            grad_b_1h = torch.mean(
+                grad_generated * g_model.w_1o * g_h1 * (1.0 - g_h1)
+            )
+            grad_w_2h = torch.mean(
+                grad_generated * g_model.w_2o * g_h2 * (1.0 - g_h2) * z_samples
+            )
+            grad_b_2h = torch.mean(
+                grad_generated * g_model.w_2o * g_h2 * (1.0 - g_h2)
+            )
+
+            g_model.w_1h.sub_(learning_rate_g * grad_w_1h)
+            g_model.b_1h.sub_(learning_rate_g * grad_b_1h)
+            g_model.w_2h.sub_(learning_rate_g * grad_w_2h)
+            g_model.b_2h.sub_(learning_rate_g * grad_b_2h)
+            g_model.w_1o.sub_(learning_rate_g * grad_w_1o)
+            g_model.w_2o.sub_(learning_rate_g * grad_w_2o)
+            g_model.b_o.sub_(learning_rate_g * grad_b_o)
         pass
