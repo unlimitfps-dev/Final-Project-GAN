@@ -90,15 +90,35 @@ def run_experiment(exp_num, update_method):
     experiment_models = {
         1: starter_experiment,
         # TODO: Replace this fallback with Experiment 2's model configuration.
-        2: starter_experiment,
+        2: (
+        discriminators.DoubleNeuronD,
+        generators.StaticSinglePeakG,
+        False,
+        LEARNING_RATE),
         # TODO: Replace this fallback with Experiment 3's model configuration.
-        3: starter_experiment,
+        3: (
+        discriminators.TripleNeuronD,
+        generators.StaticSinglePeakG,
+        False,
+        LEARNING_RATE),
         # TODO: Replace this fallback with Experiment 4's model configuration.
-        4: starter_experiment,
+        4: (
+        discriminators.TripleNeuronD,
+        generators.DoubleNeuronG,
+        True,
+        LEARNING_RATE),
         # TODO: Replace this fallback with Experiment 5's model configuration.
-        5: starter_experiment,
+        5: (
+        discriminators.TripleNeuronD,
+        generators.TripleNeuronG,
+        True,
+        LEARNING_RATE),
         # TODO: Replace this fallback with Experiment 6's model configuration.
-        6: starter_experiment,
+        6: (
+        discriminators.TripleNeuronD,
+        generators.TripleNeuronG,
+        True,
+        LEARNING_RATE),
     }
     data_dist = data.RealDataDistribution()
     x_smooth = torch.linspace(data_dist.x_min, data_dist.x_max, 500)
