@@ -27,6 +27,8 @@ def custom_gan_step(
         # p_fake_train * delta_fake to weight the real and fake terms.
         # TODO: Implement those Riemann discriminator gradients and update D.
         with torch.no_grad():
+
+            # We calculate D(x) `real_u0` and D(G(z)) `fake_u0` for the real and fake samples
             real_yh1 = torch.sigmoid(d_model.w_1h * real_samples + d_model.b_1h)
             real_yh2 = torch.sigmoid(d_model.w_2h * real_samples + d_model.b_2h)
             real_u0 = torch.sigmoid(
@@ -38,6 +40,9 @@ def custom_gan_step(
                 d_model.w_1o * fake_yh1 + d_model.w_2o * fake_yh2 + d_model.b_o
             )
 
+            # Start here
+
+            # AI: We calculate the gradients for the discriminator's weights and biases based on the Riemann sum estimates
             grad_real = (
                 -real_u0 * (1.0 - real_u0) / (real_u0 + _EPSILON)
                 * p_data_train * delta_real
@@ -47,6 +52,7 @@ def custom_gan_step(
                 * p_fake_train * delta_fake
             )
 
+            # AI: Update the discriminator's weights and biases 
             grad_w_1o = torch.sum(grad_real * real_yh1) + torch.sum(grad_fake * fake_yh1)
             grad_w_2o = torch.sum(grad_real * real_yh2) + torch.sum(grad_fake * fake_yh2)
             grad_b_o = torch.sum(grad_real) + torch.sum(grad_fake)
@@ -75,6 +81,7 @@ def custom_gan_step(
                 + torch.sum(grad_fake * d_model.w_2o * fake_yh2 * (1.0 - fake_yh2))
             )
 
+            # AI: Update the discriminator's weights and biases using the calculated gradients and learning rate
             d_model.w_1h.sub_(learning_rate_d * grad_w_1h)
             d_model.b_1h.sub_(learning_rate_d * grad_b_1h)
             d_model.w_2h.sub_(learning_rate_d * grad_w_2h)
@@ -88,12 +95,14 @@ def custom_gan_step(
         # weighting latent samples by p_z_train * delta_z.
         # TODO: Implement those Riemann generator gradients and update G.
         with torch.no_grad():
+            # AI: We calculate the forward pass for the generator's output through the discriminator
             generated = g_model(z_samples)
             d_h1 = torch.sigmoid(d_model.w_1h * generated + d_model.b_1h)
             d_h2 = torch.sigmoid(d_model.w_2h * generated + d_model.b_2h)
             d_output = torch.sigmoid(
                 d_model.w_1o * d_h1 + d_model.w_2o * d_h2 + d_model.b_o
             )
+            # AI: We calculate the gradients for the discriminator's output with respect to the generated samples
             grad_d_output = (
                 -d_output * (1.0 - d_output) / (d_output + _EPSILON)
                 * p_z_train * delta_z
@@ -103,6 +112,7 @@ def custom_gan_step(
                 + d_model.w_2o * d_h2 * (1.0 - d_h2) * d_model.w_2h
             )
 
+            # AI: We calculate the gradients for the generator's weights and biases based on the Riemann sum estimates
             g_h1 = torch.sigmoid(g_model.w_1h * z_samples + g_model.b_1h)
             g_h2 = torch.sigmoid(g_model.w_2h * z_samples + g_model.b_2h)
             grad_w_1o = torch.sum(grad_generated * g_h1)
@@ -121,6 +131,7 @@ def custom_gan_step(
                 grad_generated * g_model.w_2o * g_h2 * (1.0 - g_h2)
             )
 
+            # AI: Update the generator's weights and biases using the calculated gradients and learning rate
             g_model.w_1h.sub_(learning_rate_g * grad_w_1h)
             g_model.b_1h.sub_(learning_rate_g * grad_b_1h)
             g_model.w_2h.sub_(learning_rate_g * grad_w_2h)
