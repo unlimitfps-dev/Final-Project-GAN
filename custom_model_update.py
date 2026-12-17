@@ -66,7 +66,11 @@ def custom_gan_step(
             # Same as above
             grad_b_o = torch.sum(grad_real) + torch.sum(grad_fake)
 
-            
+            # This is \frac{dL}{dw^h_1}
+            # = sum(\frac{dLreal}{dureal^0} * \frac{dureal^0}{dyreal^h_1} * \frac{dyreal^h_1}{dureal^h_1} * \frac{dureal^h_1}{dw^h_1})
+            # + sum(\frac{dLfake}{dufake^0} * \frac{dufake^0}{dyfake^h_1} * \frac{dyfake^h_1}{dufake^h_1} * \frac{dufake^h_1}{dw^h_1})
+            # real_yh1 * (1.0 - real_yh1) is the derivatives of the sigmoid function aka \frac{dyreal^h_1}{dureal^h_1}
+            # Same calculation process for fake data
             grad_w_1h = (
                 torch.sum(
                     grad_real * d_model.w_1o * real_yh1 * (1.0 - real_yh1) * real_samples
@@ -75,10 +79,12 @@ def custom_gan_step(
                     grad_fake * d_model.w_1o * fake_yh1 * (1.0 - fake_yh1) * fake_samples
                 )
             )
+            # Same as above
             grad_b_1h = (
                 torch.sum(grad_real * d_model.w_1o * real_yh1 * (1.0 - real_yh1))
                 + torch.sum(grad_fake * d_model.w_1o * fake_yh1 * (1.0 - fake_yh1))
             )
+            # Same as above
             grad_w_2h = (
                 torch.sum(
                     grad_real * d_model.w_2o * real_yh2 * (1.0 - real_yh2) * real_samples
@@ -87,6 +93,7 @@ def custom_gan_step(
                     grad_fake * d_model.w_2o * fake_yh2 * (1.0 - fake_yh2) * fake_samples
                 )
             )
+            # Same as above
             grad_b_2h = (
                 torch.sum(grad_real * d_model.w_2o * real_yh2 * (1.0 - real_yh2))
                 + torch.sum(grad_fake * d_model.w_2o * fake_yh2 * (1.0 - fake_yh2))
