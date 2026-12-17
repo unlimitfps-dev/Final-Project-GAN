@@ -43,10 +43,12 @@ def custom_gan_step(
             # Start here
 
             # AI: We calculate the gradients for the discriminator's weights and biases based on the Riemann sum estimates
+            # aka \frac{deltaL_real}{du^0_real}
             grad_real = (
                 -real_u0 * (1.0 - real_u0) / (real_u0 + _EPSILON)
                 * p_data_train * delta_real
             )
+            # aka \frac{deltaL_fake}{du^0_fake}
             grad_fake = (
                 fake_u0 * (1.0 - fake_u0) / (1.0 - fake_u0 + _EPSILON)
                 * p_fake_train * delta_fake
