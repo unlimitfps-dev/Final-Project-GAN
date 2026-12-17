@@ -55,9 +55,18 @@ def custom_gan_step(
             )
 
             # AI: Update the discriminator's weights and biases 
+            # We want \frac{dL}{dw^o_1}, \frac{dL}{dw^o_2}, \frac{dL}{db^0}
+            # \frac{dL}{dw^o_1}
+            # = \frac{dL_real}{dw^o_1} + \frac{dL_fake}{dw^o_1} 
+            # = \frac{dL_real}{du^o_real} * \frac{du^o_real}{dw^o_1} + \frac{dL_fake}{du^o_fake} * \frac{du^o_fake}{dw^o_1}
+            # and we know the result of \frac{du^o_real}{dw^o_1} is y^h_1 of the real data and the result of \frac{du^o_real}{dw^o_1} is y^h_1 of the fake data    
             grad_w_1o = torch.sum(grad_real * real_yh1) + torch.sum(grad_fake * fake_yh1)
+            # Same as above
             grad_w_2o = torch.sum(grad_real * real_yh2) + torch.sum(grad_fake * fake_yh2)
+            # Same as above
             grad_b_o = torch.sum(grad_real) + torch.sum(grad_fake)
+
+            
             grad_w_1h = (
                 torch.sum(
                     grad_real * d_model.w_1o * real_yh1 * (1.0 - real_yh1) * real_samples
