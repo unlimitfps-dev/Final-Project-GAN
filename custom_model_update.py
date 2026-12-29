@@ -27,79 +27,32 @@ def custom_gan_step(
         # p_fake_train * delta_fake to weight the real and fake terms.
         # TODO: Implement those Riemann discriminator gradients and update D.
         with torch.no_grad():
-
-            # We calculate D(x) `real_u0` and D(G(z)) `fake_u0` for the real and fake samples
             real_yh1 = torch.sigmoid(d_model.w_1h * real_samples + d_model.b_1h)
             real_yh2 = torch.sigmoid(d_model.w_2h * real_samples + d_model.b_2h)
-            real_u0 = torch.sigmoid(
-                d_model.w_1o * real_yh1 + d_model.w_2o * real_yh2 + d_model.b_o
-            )
+            real_u0 = torch.sigmoid(d_model.w_1o * real_yh1 + d_model.w_2o * real_yh2 + d_model.b_o)
             fake_yh1 = torch.sigmoid(d_model.w_1h * fake_samples + d_model.b_1h)
             fake_yh2 = torch.sigmoid(d_model.w_2h * fake_samples + d_model.b_2h)
-            fake_u0 = torch.sigmoid(
-                d_model.w_1o * fake_yh1 + d_model.w_2o * fake_yh2 + d_model.b_o
-            )
+            fake_u0 = torch.sigmoid(d_model.w_1o * fake_yh1 + d_model.w_2o * fake_yh2 + d_model.b_o)
 
-            # Start here
+            grad_real = (-real_u0 * (1.0 - real_u0) / (real_u0 + _EPSILON) * p_data_train * delta_real)
+            grad_fake = (fake_u0 * (1.0 - fake_u0) / (1.0 - fake_u0 + _EPSILON) * p_fake_train * delta_fake)
 
-            # AI: We calculate the gradients for the discriminator's weights and biases based on the Riemann sum estimates
-            # aka \frac{deltaL_real}{du^0_real}
-            grad_real = (
-                -real_u0 * (1.0 - real_u0) / (real_u0 + _EPSILON)
-                * p_data_train * delta_real
-            )
-            # aka \frac{deltaL_fake}{du^0_fake}
-            grad_fake = (
-                fake_u0 * (1.0 - fake_u0) / (1.0 - fake_u0 + _EPSILON)
-                * p_fake_train * delta_fake
-            )
-
-            # AI: Update the discriminator's weights and biases 
-            # We want \frac{dL}{dw^o_1}, \frac{dL}{dw^o_2}, \frac{dL}{db^0}
-            # \frac{dL}{dw^o_1}
-            # = \frac{dL_real}{dw^o_1} + \frac{dL_fake}{dw^o_1} 
-            # = \frac{dL_real}{du^o_real} * \frac{du^o_real}{dw^o_1} + \frac{dL_fake}{du^o_fake} * \frac{du^o_fake}{dw^o_1}
-            # and we know the result of \frac{du^o_real}{dw^o_1} is y^h_1 of the real data and the result of \frac{du^o_real}{dw^o_1} is y^h_1 of the fake data    
             grad_w_1o = torch.sum(grad_real * real_yh1) + torch.sum(grad_fake * fake_yh1)
-            # Same as above
             grad_w_2o = torch.sum(grad_real * real_yh2) + torch.sum(grad_fake * fake_yh2)
-            # Same as above
             grad_b_o = torch.sum(grad_real) + torch.sum(grad_fake)
 
-            # This is \frac{dL}{dw^h_1}
-            # = sum(\frac{dLreal}{dureal^0} * \frac{dureal^0}{dyreal^h_1} * \frac{dyreal^h_1}{dureal^h_1} * \frac{dureal^h_1}{dw^h_1})
-            # + sum(\frac{dLfake}{dufake^0} * \frac{dufake^0}{dyfake^h_1} * \frac{dyfake^h_1}{dufake^h_1} * \frac{dufake^h_1}{dw^h_1})
-            # real_yh1 * (1.0 - real_yh1) is the derivatives of the sigmoid function aka \frac{dyreal^h_1}{dureal^h_1}
-            # Same calculation process for fake data
-            grad_w_1h = (
-                torch.sum(
-                    grad_real * d_model.w_1o * real_yh1 * (1.0 - real_yh1) * real_samples
-                )
-                + torch.sum(
-                    grad_fake * d_model.w_1o * fake_yh1 * (1.0 - fake_yh1) * fake_samples
-                )
-            )
-            # Same as above
-            grad_b_1h = (
-                torch.sum(grad_real * d_model.w_1o * real_yh1 * (1.0 - real_yh1))
-                + torch.sum(grad_fake * d_model.w_1o * fake_yh1 * (1.0 - fake_yh1))
-            )
-            # Same as above
-            grad_w_2h = (
-                torch.sum(
-                    grad_real * d_model.w_2o * real_yh2 * (1.0 - real_yh2) * real_samples
-                )
-                + torch.sum(
-                    grad_fake * d_model.w_2o * fake_yh2 * (1.0 - fake_yh2) * fake_samples
-                )
-            )
-            # Same as above
-            grad_b_2h = (
-                torch.sum(grad_real * d_model.w_2o * real_yh2 * (1.0 - real_yh2))
-                + torch.sum(grad_fake * d_model.w_2o * fake_yh2 * (1.0 - fake_yh2))
-            )
+            grad_w_1h = (torch.sum(grad_real * d_model.w_1o * real_yh1 * (1.0 - real_yh1) * real_samples)
+            + torch.sum(grad_fake * d_model.w_1o * fake_yh1 * (1.0 - fake_yh1) * fake_samples))
 
-            # AI: Update the discriminator's weights and biases using the calculated gradients and learning rate
+            grad_b_1h = (torch.sum(grad_real * d_model.w_1o * real_yh1 * (1.0 - real_yh1))
+            + torch.sum(grad_fake * d_model.w_1o * fake_yh1 * (1.0 - fake_yh1)))
+
+            grad_w_2h = (torch.sum(grad_real * d_model.w_2o * real_yh2 * (1.0 - real_yh2) * real_samples)
+            + torch.sum(grad_fake * d_model.w_2o * fake_yh2 * (1.0 - fake_yh2) * fake_samples))
+
+            grad_b_2h = (torch.sum(grad_real * d_model.w_2o * real_yh2 * (1.0 - real_yh2))
+            + torch.sum(grad_fake * d_model.w_2o * fake_yh2 * (1.0 - fake_yh2)))
+
             d_model.w_1h.sub_(learning_rate_d * grad_w_1h)
             d_model.b_1h.sub_(learning_rate_d * grad_b_1h)
             d_model.w_2h.sub_(learning_rate_d * grad_w_2h)
