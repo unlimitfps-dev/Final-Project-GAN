@@ -66,43 +66,25 @@ def custom_gan_step(
         # weighting latent samples by p_z_train * delta_z.
         # TODO: Implement those Riemann generator gradients and update G.
         with torch.no_grad():
-            # AI: We calculate the forward pass for the generator's output through the discriminator
             generated = g_model(z_samples)
-            d_h1 = torch.sigmoid(d_model.w_1h * generated + d_model.b_1h)
-            d_h2 = torch.sigmoid(d_model.w_2h * generated + d_model.b_2h)
-            d_output = torch.sigmoid(
-                d_model.w_1o * d_h1 + d_model.w_2o * d_h2 + d_model.b_o
-            )
-            # AI: We calculate the gradients for the discriminator's output with respect to the generated samples
-            grad_d_output = (
-                -d_output * (1.0 - d_output) / (d_output + _EPSILON)
-                * p_z_train * delta_z
-            )
-            grad_generated = grad_d_output * (
-                d_model.w_1o * d_h1 * (1.0 - d_h1) * d_model.w_1h
-                + d_model.w_2o * d_h2 * (1.0 - d_h2) * d_model.w_2h
-            )
+            d_uh1 = torch.sigmoid(d_model.w_1h * generated + d_model.b_1h)
+            d_uh2 = torch.sigmoid(d_model.w_2h * generated + d_model.b_2h)
+            d_y0 = torch.sigmoid(d_model.w_1o * d_uh1 + d_model.w_2o * d_uh2 + d_model.b_o)
 
-            # AI: We calculate the gradients for the generator's weights and biases based on the Riemann sum estimates
+            grad_d_y0 = (-d_y0 * (1.0 - d_y0) / (d_y0 + _EPSILON) * p_z_train * delta_z)
+            grad_generated = grad_d_y0 * (d_model.w_1o * d_uh1 * (1.0 - d_uh1) * d_model.w_1h
+            + d_model.w_2o * d_uh2 * (1.0 - d_uh2) * d_model.w_2h)
+
             g_h1 = torch.sigmoid(g_model.w_1h * z_samples + g_model.b_1h)
             g_h2 = torch.sigmoid(g_model.w_2h * z_samples + g_model.b_2h)
             grad_w_1o = torch.sum(grad_generated * g_h1)
             grad_w_2o = torch.sum(grad_generated * g_h2)
             grad_b_o = torch.sum(grad_generated)
-            grad_w_1h = torch.sum(
-                grad_generated * g_model.w_1o * g_h1 * (1.0 - g_h1) * z_samples
-            )
-            grad_b_1h = torch.sum(
-                grad_generated * g_model.w_1o * g_h1 * (1.0 - g_h1)
-            )
-            grad_w_2h = torch.sum(
-                grad_generated * g_model.w_2o * g_h2 * (1.0 - g_h2) * z_samples
-            )
-            grad_b_2h = torch.sum(
-                grad_generated * g_model.w_2o * g_h2 * (1.0 - g_h2)
-            )
+            grad_w_1h = torch.sum(grad_generated * g_model.w_1o * g_h1 * (1.0 - g_h1) * z_samples)
+            grad_b_1h = torch.sum(grad_generated * g_model.w_1o * g_h1 * (1.0 - g_h1))
+            grad_w_2h = torch.sum(grad_generated * g_model.w_2o * g_h2 * (1.0 - g_h2) * z_samples)
+            grad_b_2h = torch.sum(grad_generated * g_model.w_2o * g_h2 * (1.0 - g_h2))
 
-            # AI: Update the generator's weights and biases using the calculated gradients and learning rate
             g_model.w_1h.sub_(learning_rate_g * grad_w_1h)
             g_model.b_1h.sub_(learning_rate_g * grad_b_1h)
             g_model.w_2h.sub_(learning_rate_g * grad_w_2h)
