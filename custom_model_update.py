@@ -135,37 +135,24 @@ def custom_gan_step(
         # through D using the sampled latent values z_samples.
         # TODO: Implement those Monte Carlo generator gradients and update G.
         with torch.no_grad():
-            generated = g_model(z_samples)
-            d_h1 = torch.sigmoid(d_model.w_1h * generated + d_model.b_1h)
-            d_h2 = torch.sigmoid(d_model.w_2h * generated + d_model.b_2h)
-            d_output = torch.sigmoid(
-                d_model.w_1o * d_h1 + d_model.w_2o * d_h2 + d_model.b_o
-            )
-            grad_d_output = (
-                -d_output * (1.0 - d_output) / (d_output + _EPSILON)
-            )
-            grad_generated = grad_d_output * (
-                d_model.w_1o * d_h1 * (1.0 - d_h1) * d_model.w_1h
-                + d_model.w_2o * d_h2 * (1.0 - d_h2) * d_model.w_2h
-            )
+            g_yh1 = torch.sigmoid(g_model.w_1h * z_samples + g_model.b_1h)
+            g_yh2 = torch.sigmoid(g_model.w_2h * z_samples + g_model.b_2h)
+            g_y0 = g_model(z_samples)
 
-            g_h1 = torch.sigmoid(g_model.w_1h * z_samples + g_model.b_1h)
-            g_h2 = torch.sigmoid(g_model.w_2h * z_samples + g_model.b_2h)
-            grad_w_1o = torch.mean(grad_generated * g_h1)
-            grad_w_2o = torch.mean(grad_generated * g_h2)
-            grad_b_o = torch.mean(grad_generated)
-            grad_w_1h = torch.mean(
-                grad_generated * g_model.w_1o * g_h1 * (1.0 - g_h1) * z_samples
-            )
-            grad_b_1h = torch.mean(
-                grad_generated * g_model.w_1o * g_h1 * (1.0 - g_h1)
-            )
-            grad_w_2h = torch.mean(
-                grad_generated * g_model.w_2o * g_h2 * (1.0 - g_h2) * z_samples
-            )
-            grad_b_2h = torch.mean(
-                grad_generated * g_model.w_2o * g_h2 * (1.0 - g_h2)
-            )
+            d_yh1 = torch.sigmoid(d_model.w_1h * g_y0 + d_model.b_1h)
+            d_yh2 = torch.sigmoid(d_model.w_2h * g_y0 + d_model.b_2h)
+            d_y0 = torch.sigmoid(d_model.w_1o * d_yh1 + d_model.w_2o * d_yh2 + d_model.b_o)
+
+            grad_d_y0 = (-d_y0 * (1.0 - d_y0) / (d_y0 + _EPSILON))
+            grad_g_y0 = grad_d_y0 * (d_model.w_1o * d_yh1 * (1.0 - d_yh1) * d_model.w_1h + d_model.w_2o * d_yh2 * (1.0 - d_yh2) * d_model.w_2h)
+
+            grad_w_1o = torch.mean(grad_g_y0 * g_yh1)
+            grad_w_2o = torch.mean(grad_g_y0 * g_yh2)
+            grad_b_o = torch.mean(grad_g_y0)
+            grad_w_1h = torch.mean(grad_g_y0 * g_model.w_1o * g_yh1 * (1.0 - g_yh1) * z_samples)
+            grad_b_1h = torch.mean(grad_g_y0 * g_model.w_1o * g_yh1 * (1.0 - g_yh1))
+            grad_w_2h = torch.mean(grad_g_y0 * g_model.w_2o * g_yh2 * (1.0 - g_yh2) * z_samples)
+            grad_b_2h = torch.mean(grad_g_y0 * g_model.w_2o * g_yh2 * (1.0 - g_yh2))
 
             g_model.w_1h.sub_(learning_rate_g * grad_w_1h)
             g_model.b_1h.sub_(learning_rate_g * grad_b_1h)
