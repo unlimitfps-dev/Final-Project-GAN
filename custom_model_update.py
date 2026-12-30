@@ -66,13 +66,13 @@ def custom_gan_step(
         # weighting latent samples by p_z_train * delta_z.
         # TODO: Implement those Riemann generator gradients and update G.
         with torch.no_grad():
+            g_h1 = torch.sigmoid(g_model.w_1h * z_samples + g_model.b_1h)
+            g_h2 = torch.sigmoid(g_model.w_2h * z_samples + g_model.b_2h)
             generated = g_model(z_samples)
+
             d_uh1 = torch.sigmoid(d_model.w_1h * generated + d_model.b_1h)
             d_uh2 = torch.sigmoid(d_model.w_2h * generated + d_model.b_2h)
             d_y0 = torch.sigmoid(d_model.w_1o * d_uh1 + d_model.w_2o * d_uh2 + d_model.b_o)
-
-            g_h1 = torch.sigmoid(g_model.w_1h * z_samples + g_model.b_1h)
-            g_h2 = torch.sigmoid(g_model.w_2h * z_samples + g_model.b_2h)
 
             grad_d_u0 = (-d_y0 * (1.0 - d_y0) / (d_y0 + _EPSILON) * p_z_train * delta_z)
 
