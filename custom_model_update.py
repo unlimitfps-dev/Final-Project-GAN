@@ -100,51 +100,27 @@ def custom_gan_step(
         # (W1, b1, W2, b2), averaging the real and fake gradients over samples.
         # TODO: Implement those Monte Carlo discriminator gradients and update D.
         with torch.no_grad():
-            real_h1 = torch.sigmoid(d_model.w_1h * real_samples + d_model.b_1h)
-            real_h2 = torch.sigmoid(d_model.w_2h * real_samples + d_model.b_2h)
-            real_output = torch.sigmoid(
-                d_model.w_1o * real_h1 + d_model.w_2o * real_h2 + d_model.b_o
-            )
-            fake_h1 = torch.sigmoid(d_model.w_1h * fake_samples + d_model.b_1h)
-            fake_h2 = torch.sigmoid(d_model.w_2h * fake_samples + d_model.b_2h)
-            fake_output = torch.sigmoid(
-                d_model.w_1o * fake_h1 + d_model.w_2o * fake_h2 + d_model.b_o
-            )
+            real_yh1 = torch.sigmoid(d_model.w_1h * real_samples + d_model.b_1h)
+            real_yh2 = torch.sigmoid(d_model.w_2h * real_samples + d_model.b_2h)
+            real_y0 = torch.sigmoid(d_model.w_1o * real_h1 + d_model.w_2o * real_h2 + d_model.b_o)
+            fake_yh1 = torch.sigmoid(d_model.w_1h * fake_samples + d_model.b_1h)
+            fake_yh2 = torch.sigmoid(d_model.w_2h * fake_samples + d_model.b_2h)
+            fake_y0 = torch.sigmoid(d_model.w_1o * fake_h1 + d_model.w_2o * fake_h2 + d_model.b_o)
 
-            grad_real = (
-                -real_output * (1.0 - real_output) / (real_output + _EPSILON)
-            )
-            grad_fake = (
-                fake_output * (1.0 - fake_output) / (1.0 - fake_output + _EPSILON)
-            )
+            grad_real = (-real_output * (1.0 - real_output) / (real_output + _EPSILON))
+            grad_fake = (fake_output * (1.0 - fake_output) / (1.0 - fake_output + _EPSILON))
 
             grad_w_1o = torch.mean(grad_real * real_h1) + torch.mean(grad_fake * fake_h1)
             grad_w_2o = torch.mean(grad_real * real_h2) + torch.mean(grad_fake * fake_h2)
             grad_b_o = torch.mean(grad_real) + torch.mean(grad_fake)
-            grad_w_1h = (
-                torch.mean(
-                    grad_real * d_model.w_1o * real_h1 * (1.0 - real_h1) * real_samples
-                )
-                + torch.mean(
-                    grad_fake * d_model.w_1o * fake_h1 * (1.0 - fake_h1) * fake_samples
-                )
-            )
-            grad_b_1h = (
-                torch.mean(grad_real * d_model.w_1o * real_h1 * (1.0 - real_h1))
-                + torch.mean(grad_fake * d_model.w_1o * fake_h1 * (1.0 - fake_h1))
-            )
-            grad_w_2h = (
-                torch.mean(
-                    grad_real * d_model.w_2o * real_h2 * (1.0 - real_h2) * real_samples
-                )
-                + torch.mean(
-                    grad_fake * d_model.w_2o * fake_h2 * (1.0 - fake_h2) * fake_samples
-                )
-            )
-            grad_b_2h = (
-                torch.mean(grad_real * d_model.w_2o * real_h2 * (1.0 - real_h2))
-                + torch.mean(grad_fake * d_model.w_2o * fake_h2 * (1.0 - fake_h2))
-            )
+            grad_w_1h = (torch.mean(grad_real * d_model.w_1o * real_h1 * (1.0 - real_h1) * real_samples)
+            + torch.mean(grad_fake * d_model.w_1o * fake_h1 * (1.0 - fake_h1) * fake_samples))
+            grad_b_1h = (torch.mean(grad_real * d_model.w_1o * real_h1 * (1.0 - real_h1))
+            + torch.mean(grad_fake * d_model.w_1o * fake_h1 * (1.0 - fake_h1)))
+            grad_w_2h = (torch.mean(grad_real * d_model.w_2o * real_h2 * (1.0 - real_h2) * real_samples)
+            + torch.mean(grad_fake * d_model.w_2o * fake_h2 * (1.0 - fake_h2) * fake_samples))
+            grad_b_2h = (torch.mean(grad_real * d_model.w_2o * real_h2 * (1.0 - real_h2))
+            + torch.mean(grad_fake * d_model.w_2o * fake_h2 * (1.0 - fake_h2)))
 
             d_model.w_1h.sub_(learning_rate_d * grad_w_1h)
             d_model.b_1h.sub_(learning_rate_d * grad_b_1h)
